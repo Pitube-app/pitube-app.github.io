@@ -236,6 +236,7 @@ async function loginWithPi() {
         );
 
         const username = auth.user.username;
+      
 localStorage.setItem("piUsername", username);
         let userInfo = document.getElementById("piUserInfo");
 
@@ -277,7 +278,6 @@ localStorage.setItem("piUsername", username);
         userInfo.textContent = "مرحباً بك @" + username;
     }
 
-});
 </script>
 </body>
 </html>
