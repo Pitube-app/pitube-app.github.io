@@ -236,7 +236,7 @@ async function loginWithPi() {
         );
 
         const username = auth.user.username;
-
+localStorage.setItem("piUsername", username);
         let userInfo = document.getElementById("piUserInfo");
 
         if (!userInfo) {
@@ -257,6 +257,27 @@ async function loginWithPi() {
         console.error(error);
         alert("تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
+  window.addEventListener("DOMContentLoaded", function() {
+
+    const username = localStorage.getItem("piUsername");
+
+    if (username) {
+        let userInfo = document.getElementById("piUserInfo");
+
+        if (!userInfo) {
+            userInfo = document.createElement("p");
+            userInfo.id = "piUserInfo";
+            userInfo.style.cssText =
+                "text-align:center;color:#bd73ff;font-size:20px;padding:15px";
+
+            document.getElementById("profilePage")
+                .appendChild(userInfo);
+        }
+
+        userInfo.textContent = "مرحباً بك @" + username;
+    }
+
+});
 </script>
 </body>
 </html>
