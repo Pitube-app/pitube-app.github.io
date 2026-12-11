@@ -315,13 +315,15 @@ document.addEventListener("DOMContentLoaded", function() {
 
 });
 function logoutFromPi() {
+
     localStorage.removeItem("piUsername");
 
-    const userInfo = document.getElementById("piUserInfo");
+    document.getElementById("piUserInfo").textContent =
+    "لم تسجل الدخول بعد";
 
-    if (userInfo) {
-        userInfo.textContent = "لم تسجل الدخول بعد";
-    }
+    document.getElementById("piLoginBtn").style.display = "block";
+
+    document.getElementById("piLogoutBtn").style.display = "none";
 
     alert("تم تسجيل الخروج من PiTube");
 }
