@@ -326,14 +326,22 @@ async function loginWithPi() {
 
 function displayPiUser(username) {
 
-    const userInfo = document.getElementById("piUserInfo");
-    const loginBtn = document.getElementById("piLoginBtn");
-    const logoutBtn = document.getElementById("piLogoutBtn");
+const userInfo = document.getElementById("piUserInfo");
+const loginBtn = document.getElementById("piLoginBtn");
+const logoutBtn = document.getElementById("piLogoutBtn");
 
+if (userInfo) {
     userInfo.textContent = "مرحباً بك @" + username;
+}
 
+if (loginBtn) {
     loginBtn.style.display = "none";
+}
+
+if (logoutBtn) {
     logoutBtn.style.display = "block";
+}
+
 }
 
 document.addEventListener("DOMContentLoaded", function() {
