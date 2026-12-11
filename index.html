@@ -236,8 +236,7 @@ async function loginWithPi() {
         );
 
         const username = auth.user.username;
-      
-localStorage.setItem("piUsername", username);
+    localStorage.setItem("piUsername", username);
         let userInfo = document.getElementById("piUserInfo");
 
         if (!userInfo) {
@@ -258,7 +257,7 @@ localStorage.setItem("piUsername", username);
         console.error(error);
         alert("تعذر تسجيل الدخول. حاول مرة أخرى.");
     }
-  window.addEventListener("DOMContentLoaded", function() {
+window.addEventListener("DOMContentLoaded", function() {
 
     const username = localStorage.getItem("piUsername");
 
@@ -278,6 +277,6 @@ localStorage.setItem("piUsername", username);
         userInfo.textContent = "مرحباً بك @" + username;
     }
 
-</script>
+}); </script>
 </body>
 </html>
