@@ -316,6 +316,18 @@ document.addEventListener("DOMContentLoaded", function() {
         displayPiUser(username);
     }
 
-}); </script>
+});
+function logoutFromPi() {
+    localStorage.removeItem("piUsername");
+
+    const userInfo = document.getElementById("piUserInfo");
+
+    if (userInfo) {
+        userInfo.textContent = "لم تسجل الدخول بعد";
+    }
+
+    alert("تم تسجيل الخروج من PiTube");
+}
+</script>
 </body>
 </html> 
