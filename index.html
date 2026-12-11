@@ -105,48 +105,79 @@ nav button strong{font-size:21px}nav button.active{color:var(--gold)}
     </div>
   </section>
 
-  <section id="profilePage" class="page">
+  <section id="profilePage" class="page"><h2 style="text-align:center;margin-bottom:20px">👤 قناتي على PiTube</h2>
 
-    <h2>👤 حسابي</h2>
+<div class="panel" style="text-align:center;margin:auto">
 
-    <div class="panel" style="text-align:center;margin:auto">
+    <div style="
+    width:110px;
+    height:110px;
+    border-radius:50%;
+    background:linear-gradient(135deg,#7138c8,#bd73ff);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:50px;
+    margin:10px auto 15px;">
+    👤
+    </div>
 
-        <div style="
-        width:100px;
-        height:100px;
-        border-radius:50%;
-        background:linear-gradient(135deg,#7138c8,#bd73ff);
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        font-size:45px;
-        margin:10px auto 20px;">
-        👤
+    <h2>قناتي</h2>
+
+    <p id="piUserInfo"
+    style="color:#bd73ff;font-size:19px;padding:12px">
+    لم تسجل الدخول بعد
+    </p>
+
+    <button id="piLoginBtn"
+    onclick="loginWithPi()"
+    style="background:#8b35d5;color:white;padding:14px 25px;border:none;border-radius:10px;font-size:17px;width:90%;margin:10px auto">
+    🟡 تسجيل الدخول بحساب Pi
+    </button>
+
+    <button id="piLogoutBtn"
+    class="secondary"
+    onclick="logoutFromPi()"
+    style="margin-top:15px;display:none">
+    تسجيل الخروج
+    </button>
+
+    <div style="
+    display:flex;
+    justify-content:space-around;
+    padding:20px 0;
+    border-top:1px solid #40334e;
+    border-bottom:1px solid #40334e;
+    margin-top:20px;">
+
+        <div>
+            <h2 id="myVideoCount">0</h2>
+            <p style="color:#aaa">الفيديوهات</p>
         </div>
 
-        <h2>قناتي على PiTube</h2>
+        <div>
+            <h2 id="myViewsCount">0</h2>
+            <p style="color:#aaa">المشاهدات</p>
+        </div>
 
-        <p id="piUserInfo"
-        style="color:#bd73ff;font-size:19px;padding:12px">
-        لم تسجل الدخول بعد
-        </p>
+        <div>
+            <h2 id="mySubscribers">0</h2>
+            <p style="color:#aaa">المشتركون</p>
+        </div>
 
-        <div style="
-        display:flex;
-        justify-content:space-around;
-        padding:20px 0;
-        border-top:1px solid #40334e;
-        margin-top:15px;">
+    </div>
 
-            <div>
-                <h2 id="myVideoCount">0</h2>
-                <p style="color:#aaa">الفيديوهات</p>
-            </div>
+    <h3 style="text-align:right;margin-top:25px">
+    🎬 فيديوهاتي
+    </h3>
 
-            <div>
-                <h2 id="myViewsCount">0</h2>
-                <p style="color:#aaa">المشاهدات</p>
-            </div>
+    <div id="myVideosList" style="margin-top:15px">
+        <p style="color:#aaa">ستظهر فيديوهاتك هنا</p>
+    </div>
+
+</div>
+
+</section>
 
         </div>
 <button id="piLoginBtn"
