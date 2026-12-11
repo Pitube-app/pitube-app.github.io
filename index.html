@@ -106,7 +106,20 @@ nav button strong{font-size:21px}nav button.active{color:var(--gold)}
   </section>
 
   <section id="profilePage" class="page">
-    <h2>👤 حسابي</h2><div class="empty"><div style="font-size:45px">👤</div><h2>مرحباً بك في PiTube</h2><p>قناتك الشخصية قريباً</p></div>
+    <h2>👤 حسابي</h2>
+    <div style="text-align:center;padding:20px">
+<button onclick="loginWithPi()" style="
+background:#7138c8;
+color:white;
+border:0;
+padding:14px 25px;
+border-radius:12px;
+font-size:17px;
+font-weight:bold;
+cursor:pointer;">
+🟣 تسجيل الدخول باستخدام Pi
+</button>
+</div><div class="empty"><div style="font-size:45px">👤</div><h2>مرحباً بك في PiTube</h2><p>قناتك الشخصية قريباً</p></div>
   </section>
 </main>
 <nav>
@@ -206,6 +219,44 @@ function cancelUpload(){
   const preview=document.getElementById('previewVideo');preview.pause();preview.removeAttribute('src');preview.style.display='none';preview.load();
   if(currentPreviewUrl){URL.revokeObjectURL(currentPreviewUrl);currentPreviewUrl=null;}
   showPage('homePage');
+}
+async function loginWithPi() {
+
+    if (!window.Pi) {
+        alert("يرجى فتح PiTube داخل Pi Browser");
+        return;
+    }
+
+    try {
+        const auth = await Pi.authenticate(
+            ["username"],
+            function(payment) {
+                console.warn("Incomplete payment:", payment);
+            }
+        );
+
+        const username = auth.user.username;
+
+        let userInfo = document.getElementById("piUserInfo");
+
+        if (!userInfo) {
+            userInfo = document.createElement("p");
+            userInfo.id = "piUserInfo";
+            userInfo.style.cssText =
+                "text-align:center;color:#bd73ff;font-size:20px;padding:15px";
+
+            document.getElementById("profilePage")
+                .appendChild(userInfo);
+        }
+
+        userInfo.textContent = "مرحباً بك @" + username;
+
+        alert("تم تسجيل الدخول بنجاح باستخدام Pi!");
+
+    } catch (error) {
+        console.error(error);
+        alert("تعذر تسجيل الدخول. حاول مرة أخرى.");
+    }
 }
 </script>
 </body>
