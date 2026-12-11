@@ -149,15 +149,17 @@ nav button strong{font-size:21px}nav button.active{color:var(--gold)}
             </div>
 
         </div>
-<button onclick="loginWithPi()"
+<button id="piLoginBtn"
+onclick="loginWithPi()"
 style="background:#8b35d5;color:white;padding:14px 25px;border:none;border-radius:10px;font-size:17px;width:90%;margin:10px auto">
 🟡 تسجيل الدخول بحساب Pi
 </button>
-        <button class="secondary"
-        onclick="logoutFromPi()"
-        style="margin-top:15px">
-        تسجيل الخروج
-        </button>
+        <button id="piLogoutBtn"
+class="secondary"
+onclick="logoutFromPi()"
+style="margin-top:15px;display:none">
+تسجيل الخروج
+</button>
 
     </div>
 
@@ -293,23 +295,15 @@ async function loginWithPi() {
 
 function displayPiUser(username) {
 
-    const profile = document.getElementById("profilePage");
-
-    let userInfo = document.getElementById("piUserInfo");
-
-    if (!userInfo) {
-        userInfo = document.createElement("p");
-        userInfo.id = "piUserInfo";
-
-        userInfo.style.cssText =
-            "text-align:center;color:#bd73ff;font-size:20px;padding:15px";
-
-        profile.appendChild(userInfo);
-    }
+    const userInfo = document.getElementById("piUserInfo");
+    const loginBtn = document.getElementById("piLoginBtn");
+    const logoutBtn = document.getElementById("piLogoutBtn");
 
     userInfo.textContent = "مرحباً بك @" + username;
-}
 
+    loginBtn.style.display = "none";
+    logoutBtn.style.display = "block";
+}
 
 document.addEventListener("DOMContentLoaded", function() {
 
