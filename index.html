@@ -288,6 +288,7 @@ function publishVideo(){
   showPage('homePage');
   alert('تمت إضافة الفيديو إلى PiTube محلياً بنجاح');
 }
+  let piAccessToken = null;
 function cancelUpload(){
   document.getElementById('uploadTitle').value='';
   document.getElementById('videoFile').value='';
@@ -308,7 +309,8 @@ async function loginWithPi() {
             function(payment) {
                 console.warn("Incomplete payment:", payment);
             }
-        );
+        )
+      piAccessToken = auth.accessToken;
 
         const username = auth.user.username;
 
