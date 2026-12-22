@@ -238,25 +238,46 @@ export default function App() {
   }
 
   async function loginWithPi() {
-    setBusy(true);
-    setMessage('');
-    try {
-      // @ts-ignore
-      if (!window.Pi) throw new Error('Pi SDK not loaded');
-      // @ts-ignore
-      const auth = await window.Pi.authenticate(['username'], (incomplete: any) => {
-        console.log('incomplete payment', incomplete);
-      });
-      const username = auth.user.username;
-      setPiUsername(username);
-      localStorage.setItem('piUsername', username);
-      setMessage(lang === 'ar' ? `مرحباً @${username}` : `Welcome @${username}`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Pi login failed');
-    } finally {
-      setBusy(false);
+  setBusy(true); setMessage('');
+  try {
+    // @ts-ignore
+    if (!window.Pi) throw new Error('Pi SDK not loaded');
+    // @ts-ignore
+    const auth = await window.Pi.authenticate(['username'], (incomplete: any) => console.log('incomplete', incomplete));
+
+    // استدعاء Edge Function للتحقق من Pi Token
+    const res = await fetch(
+      `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pi-auth`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify({ accessToken: auth.accessToken })
+      }
+    );
+
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || 'Auth failed');
     }
-  }
+
+    const { session, user } = await res.json();
+
+    // تعيين الجلسة في Supabase
+    await supabase.auth.setSession({
+      access_token: session.access_token,
+      refresh_token: session.refresh_token
+    });
+
+    setPiUsername(user.pi_username);
+    localStorage.setItem('piUsername', user.pi_username);
+    setMessage(lang === 'ar' ? `مرحباً @${user.pi_username}` : `Welcome @${user.pi_username}`);
+  } catch (error) {
+    setMessage(error instanceof Error ? error.message : 'Pi login failed');
+  } finally { setBusy(false); }
+}
 
   async function uploadVideo(event: FormEvent) {
     event.preventDefault();
