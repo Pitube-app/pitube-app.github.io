@@ -43,6 +43,9 @@ export const translations = {
     signIn: 'دخول',
     forgot: 'نسيت كلمة المرور؟',
     langSwitch: 'English',
+    like: 'أعجبني',
+    liked: 'أعجبك',
+    likes: 'إعجاب',
   },
   en: {
     loginPi: 'Pi Login',
@@ -88,6 +91,9 @@ export const translations = {
     signIn: 'Sign In',
     forgot: 'Forgot password?',
     langSwitch: 'العربية',
+    like: 'Like',
+    liked: 'Liked',
+    likes: 'likes',
   },
 } as const;
 
