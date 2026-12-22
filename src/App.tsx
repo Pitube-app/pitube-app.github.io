@@ -212,7 +212,7 @@ export default function App() {
       setPage('home');
     } catch (error) {
       console.error(error);
-      setMessage(error instanceof Error ? error.message : 'فشل رفع الفيديو.');
+      setMessage('فشل: ' + (error instanceof Error ? error.message : JSON.stringify(error)));
     } finally {
       setBusy(false);
     }
