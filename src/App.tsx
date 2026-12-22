@@ -1,7 +1,8 @@
+
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-
+import { translations, type Lang } from './i18n';
 type Channel = {
   id: string;
   name: string;
@@ -42,7 +43,18 @@ export default function App() {
   const [message, setMessage] = useState('');
   const [playing, setPlaying] = useState<Video | null>(null);
   const [page, setPage] = useState<'home' | 'create' | 'profile'>('home');
+const [lang, setLang] = useState<Lang>(() =>
+  (localStorage.getItem('pitube-lang') as Lang) || 'ar'
+);
+const t = translations[lang];
 
+useEffect(() => {
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.lang = lang;
+  localStorage.setItem('pitube-lang', lang);
+}, [lang]);
+
+const toggleLang = () => setLang(lang === 'ar' ? 'en' : 'ar');
   useEffect(() => {
     if (window.Pi) {
       try {
@@ -247,6 +259,10 @@ export default function App() {
   return (
     <div className="app-shell">
       <header className="topbar">
+  <button className="outline-btn" 
+  onClick={toggleLang}>
+  {t.langSwitch}
+</button>
         <button className="brand" onClick={() => setPage('home')} aria-label="الرئيسية">
           <span className="brand-mark">▶</span><span>PiTube</span>
         </button>
