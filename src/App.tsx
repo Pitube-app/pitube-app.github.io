@@ -55,6 +55,10 @@ export default function App() {
   );
   const t = translations[lang];
 
+  // حالات الإعجابات
+  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
+  const [userLikes, setUserLikes] = useState<Set<string>>(new Set());
+
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
@@ -92,10 +96,18 @@ export default function App() {
   useEffect(() => {
     if (session?.user) {
       loadChannel(session.user.id);
+      loadUserLikes(session.user.id);
     } else {
       setChannel(null);
+      setUserLikes(new Set());
     }
   }, [session]);
+
+  useEffect(() => {
+    if (videos.length > 0) {
+      loadLikeCounts(videos.map(v => v.id));
+    }
+  }, [videos]);
 
   async function loadChannel(userId: string) {
     const { data, error } = await supabase
@@ -122,6 +134,83 @@ export default function App() {
       return;
     }
     setVideos(data || []);
+  }
+
+  async function loadLikeCounts(videoIds: string[]) {
+    const { data, error } = await supabase
+      .from('likes')
+      .select('video_id')
+      .in('video_id', videoIds);
+
+    if (error) {
+      console.error('loadLikeCounts error:', error.message);
+      return;
+    }
+
+    const counts: Record<string, number> = {};
+    (data || []).forEach((row: any) => {
+      counts[row.video_id] = (counts[row.video_id] || 0) + 1;
+    });
+    setLikeCounts(counts);
+  }
+
+  async function loadUserLikes(userId: string) {
+    const { data, error } = await supabase
+      .from('likes')
+      .select('video_id')
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('loadUserLikes error:', error.message);
+      return;
+    }
+    setUserLikes(new Set((data || []).map((r: any) => r.video_id)));
+  }
+
+  async function toggleLike(videoId: string) {
+    if (!session?.user) {
+      setMessage(lang === 'ar' ? 'سجّل الدخول للإعجاب.' : 'Login to like.');
+      return;
+    }
+
+    const alreadyLiked = userLikes.has(videoId);
+
+    if (alreadyLiked) {
+      const { error } = await supabase
+        .from('likes')
+        .delete()
+        .eq('video_id', videoId)
+        .eq('user_id', session.user.id);
+
+      if (error) {
+        console.error('unlike error:', error.message);
+        return;
+      }
+      setUserLikes(prev => {
+        const next = new Set(prev);
+        next.delete(videoId);
+        return next;
+      });
+      setLikeCounts(prev => ({
+        ...prev,
+        [videoId]: Math.max(0, (prev[videoId] || 1) - 1)
+      }));
+    } else {
+      const { error } = await supabase
+        .from('likes')
+        .insert({ video_id: videoId, user_id: session.user.id });
+
+      if (error) {
+        console.error('like error:', error.message);
+        setMessage(error.message);
+        return;
+      }
+      setUserLikes(prev => new Set(prev).add(videoId));
+      setLikeCounts(prev => ({
+        ...prev,
+        [videoId]: (prev[videoId] || 0) + 1
+      }));
+    }
   }
 
   async function loginWithEmail(e: FormEvent) {
@@ -352,38 +441,50 @@ export default function App() {
               </div>
             ) : (
               <div className="video-grid">
-                {visibleVideos.map((video) => (
-                  <article className="video-card" key={video.id}>
-                    <button className="thumb" onClick={() => setPlaying(video)}>
-                      <video src={video.video_url} preload="metadata" muted />
-                      <span className="play-badge">▶</span>
-                      {video.is_short && <span className="short-badge">SHORT</span>}
-                    </button>
+                {visibleVideos.map((video) => {
+                  const isLiked = userLikes.has(video.id);
+                  const likesCount = likeCounts[video.id] || 0;
 
-                    <div className="video-info">
-                      <div className="avatar">
-                        {(video.channels?.name || 'P').slice(0, 1)}
-                      </div>
-                      <div className="video-copy">
-                        <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
-                        <p>{video.channels?.name || 'PiTube'}</p>
-                        <small>
-                          {Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')}{' '}
-                          {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
-                        </small>
-                      </div>
-                      {session?.user.id === channel?.owner_id && video.channel_id === channel?.id && (
+                  return (
+                    <article className="video-card" key={video.id}>
+                      <button className="thumb" onClick={() => setPlaying(video)}>
+                        <video src={video.video_url} preload="metadata" muted />
+                        <span className="play-badge">▶</span>
+                        {video.is_short && <span className="short-badge">SHORT</span>}
+                      </button>
+
+                      <div className="video-info">
+                        <div className="avatar">
+                          {(video.channels?.name || 'P').slice(0, 1)}
+                        </div>
+                        <div className="video-copy">
+                          <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
+                          <p>{video.channels?.name || 'PiTube'}</p>
+                          <small>
+                            {Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')}{' '}
+                            {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
+                          </small>
+                        </div>
                         <button
-                          className="delete-btn"
-                          onClick={() => deleteVideo(video)}
-                          title={t.delete}
+                          className={`like-btn ${isLiked ? 'liked' : ''}`}
+                          onClick={() => toggleLike(video.id)}
+                          title={isLiked ? t.liked : t.like}
                         >
-                          🗑
+                          {isLiked ? '❤️' : '🤍'} {likesCount}
                         </button>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                        {session?.user.id === channel?.owner_id && video.channel_id === channel?.id && (
+                          <button
+                            className="delete-btn"
+                            onClick={() => deleteVideo(video)}
+                            title={t.delete}
+                          >
+                            🗑
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </>
@@ -546,6 +647,14 @@ export default function App() {
               ✕
             </button>
             <video src={playing.video_url} controls autoPlay />
+            <div className="player-likes" style={{ padding: '12px', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <button
+                className={`like-btn ${userLikes.has(playing.id) ? 'liked' : ''}`}
+                onClick={() => toggleLike(playing.id)}
+              >
+                {userLikes.has(playing.id) ? '❤️' : '🤍'} {likeCounts[playing.id] || 0} {t.likes}
+              </button>
+            </div>
           </div>
         </div>
       )}
