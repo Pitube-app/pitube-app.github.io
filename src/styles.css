@@ -16,3 +16,32 @@ main{max-width:1200px;margin:0 auto;padding:28px 24px}.notice{max-width:1150px;m
 .bottom-nav{position:fixed;bottom:0;right:0;left:0;height:72px;z-index:6;background:#17131ff2;border-top:1px solid #30263c;display:flex;justify-content:center;gap:min(12vw,120px);backdrop-filter:blur(10px)}.bottom-nav button{min-width:65px;border:0;background:none;color:#aaa1b5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px}.bottom-nav button span{font-size:22px}.bottom-nav button.selected{color:#c9aaff}
 @media(max-width:850px){.video-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.topbar{padding:0 16px;gap:12px}.user-chip{display:none}}
 @media(max-width:560px){.topbar{height:auto;min-height:65px;flex-wrap:wrap;padding:10px 14px;gap:9px}.brand{font-size:21px}.search-box{order:3;flex-basis:100%;max-width:none}.top-actions{gap:5px}.outline-btn{padding:8px 11px;font-size:12px}main{padding:18px 13px}.welcome{padding:24px 20px;min-height:200px}.welcome-icon{font-size:40px;padding:5px}.welcome-icon span{font-size:25px}.video-grid{grid-template-columns:1fr;gap:15px}.panel{padding:20px 15px}.section-heading{margin-top:25px}}
+.like-btn {
+  background: transparent;
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.like-btn:hover {
+  background: rgba(139, 92, 246, 0.2);
+  transform: scale(1.05);
+}
+
+.like-btn.liked {
+  background: rgba(245, 184, 65, 0.15);
+  border-color: #F5B841;
+  color: #F5B841;
+}
+
+.player-likes {
+  background: #1A1626;
+  border-radius: 0 0 12px 12px;
+}
