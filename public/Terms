@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>شروط الاستخدام - PiTube</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; background: #0D0B14; color: #F8F7FC; line-height: 1.8; }
+    h1, h2 { color: #8B5CF6; }
+    a { color: #F5B841; }
+  </style>
+</head>
+<body>
+  <h1>شروط الاستخدام - PiTube</h1>
+  <p>آخر تحديث: ديسمبر 2026</p>
+  <h2>1. قبول الشروط</h2>
+  <p>باستخدامك PiTube، فإنك توافق على هذه الشروط. إذا لم توافق، يرجى عدم استخدام التطبيق.</p>
+  <h2>2. المحتوى</h2>
+  <p>أنت مسؤول عن كل المحتوى الذي ترفعه. يُمنع رفع محتوى غير قانوني أو مسيء أو ينتهك حقوق الآخرين.</p>
+  <h2>3. الحساب</h2>
+  <p>أنت مسؤول عن الحفاظ على سرية حسابك. يمكنك حذفه في أي وقت.</p>
+  <h2>4. التعديلات</h2>
+  <p>قد نعدّل هذه الشروط في أي وقت. سنعلن التغييرات في التطبيق.</p>
+  <h2>5. التواصل</h2>
+  <p>لأي استفسار: <a href="mailto:sedamg0@gmail.com">sedamg0@gmail.com</a></p>
+</body>
+</html>
