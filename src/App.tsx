@@ -587,34 +587,9 @@ export default function App() {
                   {t.logoutEmail}
                 </button>
               </>
-            ) : (
-              <form className="auth-form" onSubmit={loginWithEmail}>
-                <input
-                  type="email"
-                  placeholder={t.email}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-                <input
-                  type="password"
-                  placeholder="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                <button className="primary-btn" type="submit" disabled={busy}>
-                  {authMode === 'login' ? t.signIn : t.signUp}
-                </button>
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
-                >
-                  {authMode === 'login' ? t.signUp : t.signIn}
-                </button>
-              </form>
-            )}
+            ):(
+              <p>{lang === 'ar' ? 'سجّل الدخول عبر Pi Network للبدء.' : 'Login with Pi Network to start.'}</p>
+             ) }
 
             <hr />
             <h3>{t.piAccount}</h3>
