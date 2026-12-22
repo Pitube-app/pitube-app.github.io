@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سياسة الخصوصية - PiTube</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 40px auto; padding: 20px; background: #0D0B14; color: #F8F7FC; line-height: 1.8; }
+    h1, h2 { color: #8B5CF6; }
+    a { color: #F5B841; }
+  </style>
+</head>
+<body>
+  <h1>سياسة الخصوصية - PiTube</h1>
+  <p>آخر تحديث: ديسمبر 2026</p>
+  <h2>1. المعلومات التي نجمعها</h2>
+  <p>نحن نجمع بريدك الإلكتروني عند التسجيل، ومعرّف حساب Pi Network عند تسجيل الدخول عبر Pi. نجمع أيضاً بيانات الفيديوهات التي ترفعها (العنوان، الوصف، الملف نفسه).</p>
+  <h2>2. كيف نستخدم المعلومات</h2>
+  <p>نستخدم معلوماتك لتشغيل حسابك وعرض فيديوهاتك للجمهور. لا نبيع بياناتك لأطراف ثالثة.</p>
+  <h2>3. التخزين</h2>
+  <p>تُخزن بياناتك في Supabase (PostgreSQL + Storage) بشكل آمن.</p>
+  <h2>4. حقوقك</h2>
+  <p>يمكنك حذف حسابك وفيديوهاتك في أي وقت من داخل التطبيق.</p>
+  <h2>5. التواصل</h2>
+  <p>لأي استفسار: <a href="mailto:sedamg0@gmail.com">sedamg0@gmail.com</a></p>
+</body>
+</html>
