@@ -295,7 +295,7 @@ export default function App() {
                       <p>{video.channels?.name || 'قناة PiTube'}</p>
                       <small>{Number(video.views_count || 0).toLocaleString('ar')} مشاهدة · {new Date(video.published_at).toLocaleDateString('ar')}</small>
                     </div>
-                    {session?.user.id === channel?.owner_id && video.channel_id === channel.id &&
+                    {session?.user.id === channel?.owner_id && video.channel_id === channel?.id &&
                       <button className="delete-btn" onClick={() => deleteVideo(video)} title="حذف الفيديو">🗑</button>}
                   </div>
                 </article>
