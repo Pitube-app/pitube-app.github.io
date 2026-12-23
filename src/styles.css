@@ -45,3 +45,33 @@ main{max-width:1200px;margin:0 auto;padding:28px 24px}.notice{max-width:1150px;m
   background: #1A1626;
   border-radius: 0 0 12px 12px;
 }
+.channel-profile-page {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.channel-banner {
+  width: 100%;
+}
+
+.channel-header {
+  background: #1A1626;
+  border: 1px solid #2E2745;
+}
+
+.input-field {
+  background: #0D0B14;
+  border: 1px solid #2E2745;
+  color: #fff;
+  padding: 10px 14px;
+  border-radius: 10px;
+  width: 100%;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: #8B5CF6;
+}
