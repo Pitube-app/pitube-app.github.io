@@ -37,7 +37,7 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [piUsername, setPiUsername] = useState(localStorage.getItem('piUsername') || '');
+  const [piUsername, setPiUsername] = useState('');
   const [videos, setVideos] = useState<Video[]>([]);
   const [channel, setChannel] = useState<Channel | null>(null);
   const [activeCategory, setActiveCategory] = useState('الكل');
@@ -272,7 +272,6 @@ export default function App() {
     });
 
     setPiUsername(user.pi_username);
-    localStorage.setItem('piUsername', user.pi_username);
     setMessage(lang === 'ar' ? `مرحباً @${user.pi_username}` : `Welcome @${user.pi_username}`);
   } catch (error) {
     setMessage(error instanceof Error ? error.message : 'Pi login failed');
