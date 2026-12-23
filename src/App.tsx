@@ -34,9 +34,6 @@ const categoriesMap = {
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [piUsername, setPiUsername] = useState('');
   const [videos, setVideos] = useState<Video[]>([]);
   const [channel, setChannel] = useState<Channel | null>(null);
@@ -55,7 +52,6 @@ export default function App() {
   );
   const t = translations[lang];
 
-  // حالات الإعجابات
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [userLikes, setUserLikes] = useState<Set<string>>(new Set());
 
@@ -80,14 +76,23 @@ export default function App() {
       }
     }
 
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      const meta = data.session?.user?.user_metadata;
+      if (meta?.pi_username) setPiUsername(meta.pi_username);
+    });
 
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      const meta = session?.user?.user_metadata;
+      if (meta?.pi_username) {
+        setPiUsername(meta.pi_username);
+      } else {
+        setPiUsername('');
+      }
     });
 
     loadVideos();
-
     return () => {
       listener.subscription.unsubscribe();
     };
@@ -115,11 +120,7 @@ export default function App() {
       .select('*')
       .eq('owner_id', userId)
       .maybeSingle();
-
-    if (error) {
-      console.error('loadChannel error:', error.message);
-      return;
-    }
+    if (error) { console.error('loadChannel error:', error.message); return; }
     setChannel(data);
   }
 
@@ -128,11 +129,7 @@ export default function App() {
       .from('videos')
       .select('*, channels(name, handle, avatar_url)')
       .order('published_at', { ascending: false });
-
-    if (error) {
-      console.error('loadVideos error:', error.message);
-      return;
-    }
+    if (error) { console.error('loadVideos error:', error.message); return; }
     setVideos(data || []);
   }
 
@@ -141,12 +138,7 @@ export default function App() {
       .from('likes')
       .select('video_id')
       .in('video_id', videoIds);
-
-    if (error) {
-      console.error('loadLikeCounts error:', error.message);
-      return;
-    }
-
+    if (error) { console.error('loadLikeCounts error:', error.message); return; }
     const counts: Record<string, number> = {};
     (data || []).forEach((row: any) => {
       counts[row.video_id] = (counts[row.video_id] || 0) + 1;
@@ -159,11 +151,7 @@ export default function App() {
       .from('likes')
       .select('video_id')
       .eq('user_id', userId);
-
-    if (error) {
-      console.error('loadUserLikes error:', error.message);
-      return;
-    }
+    if (error) { console.error('loadUserLikes error:', error.message); return; }
     setUserLikes(new Set((data || []).map((r: any) => r.video_id)));
   }
 
@@ -172,25 +160,15 @@ export default function App() {
       setMessage(lang === 'ar' ? 'سجّل الدخول للإعجاب.' : 'Login to like.');
       return;
     }
-
     const alreadyLiked = userLikes.has(videoId);
-
     if (alreadyLiked) {
       const { error } = await supabase
         .from('likes')
         .delete()
         .eq('video_id', videoId)
         .eq('user_id', session.user.id);
-
-      if (error) {
-        console.error('unlike error:', error.message);
-        return;
-      }
-      setUserLikes(prev => {
-        const next = new Set(prev);
-        next.delete(videoId);
-        return next;
-      });
+      if (error) { console.error('unlike error:', error.message); return; }
+      setUserLikes(prev => { const next = new Set(prev); next.delete(videoId); return next; });
       setLikeCounts(prev => ({
         ...prev,
         [videoId]: Math.max(0, (prev[videoId] || 1) - 1)
@@ -199,12 +177,7 @@ export default function App() {
       const { error } = await supabase
         .from('likes')
         .insert({ video_id: videoId, user_id: session.user.id });
-
-      if (error) {
-        console.error('like error:', error.message);
-        setMessage(error.message);
-        return;
-      }
+      if (error) { console.error('like error:', error.message); setMessage(error.message); return; }
       setUserLikes(prev => new Set(prev).add(videoId));
       setLikeCounts(prev => ({
         ...prev,
@@ -213,70 +186,55 @@ export default function App() {
     }
   }
 
-  async function loginWithEmail(e: FormEvent) {
-    e.preventDefault();
+  async function logout() {
+    await supabase.auth.signOut();
+    setPiUsername('');
+    setChannel(null);
+  }
+
+  async function loginWithPi() {
     setBusy(true);
     setMessage('');
     try {
-      if (authMode === 'signup') {
-        const { error } = await supabase.auth.signUp({ email, password });
-        if (error) throw error;
-        setMessage(lang === 'ar' ? 'تم إنشاء الحساب. تحقق من بريدك.' : 'Account created. Check your email.');
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
+      // @ts-ignore
+      if (!window.Pi) throw new Error('Pi SDK not loaded');
+      // @ts-ignore
+      const auth = await window.Pi.authenticate(['username'], (incomplete: any) =>
+        console.log('incomplete', incomplete)
+      );
+
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pi-auth`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
+          },
+          body: JSON.stringify({ accessToken: auth.accessToken })
+        }
+      );
+
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || 'Auth failed');
       }
+
+      const { session, user } = await res.json();
+
+      await supabase.auth.setSession({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token
+      });
+
+      setPiUsername(user.pi_username);
+      setMessage(lang === 'ar' ? `مرحباً @${user.pi_username}` : `Welcome @${user.pi_username}`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Auth failed');
+      setMessage(error instanceof Error ? error.message : 'Pi login failed');
     } finally {
       setBusy(false);
     }
   }
-
-  async function logout() {
-    await supabase.auth.signOut();
-  }
-
-  async function loginWithPi() {
-  setBusy(true); setMessage('');
-  try {
-    // @ts-ignore
-    if (!window.Pi) throw new Error('Pi SDK not loaded');
-    // @ts-ignore
-    const auth = await window.Pi.authenticate(['username'], (incomplete: any) => console.log('incomplete', incomplete));
-
-    // استدعاء Edge Function للتحقق من Pi Token
-    const res = await fetch(
-      `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pi-auth`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
-        },
-        body: JSON.stringify({ accessToken: auth.accessToken })
-      }
-    );
-
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Auth failed');
-    }
-
-    const { session, user } = await res.json();
-
-    // تعيين الجلسة في Supabase
-    await supabase.auth.setSession({
-      access_token: session.access_token,
-      refresh_token: session.refresh_token
-    });
-
-    setPiUsername(user.pi_username);
-    setMessage(lang === 'ar' ? `مرحباً @${user.pi_username}` : `Welcome @${user.pi_username}`);
-  } catch (error) {
-    setMessage(error instanceof Error ? error.message : 'Pi login failed');
-  } finally { setBusy(false); }
-}
 
   async function uploadVideo(event: FormEvent) {
     event.preventDefault();
@@ -398,8 +356,8 @@ export default function App() {
         </div>
 
         <div className="top-actions">
-          {session ? (
-            <span className="user-chip">{session.user.email}</span>
+          {piUsername ? (
+            <span className="user-chip">@{piUsername}</span>
           ) : (
             <button className="outline-btn" onClick={() => setPage('profile')} disabled={busy}>
               {t.loginPi}
@@ -464,7 +422,6 @@ export default function App() {
                 {visibleVideos.map((video) => {
                   const isLiked = userLikes.has(video.id);
                   const likesCount = likeCounts[video.id] || 0;
-
                   return (
                     <article className="video-card" key={video.id}>
                       <button className="thumb" onClick={() => setPlaying(video)}>
@@ -571,11 +528,9 @@ export default function App() {
         {page === 'profile' && (
           <section className="panel profile-panel">
             <h1>{t.myAccount}</h1>
+
             {session ? (
               <>
-                <p>
-                  {t.email}: <b>{session.user.email}</b>
-                </p>
                 <p>
                   {t.channel}: <b>{channel?.name || '...'}</b>
                 </p>
@@ -586,24 +541,15 @@ export default function App() {
                   {t.logoutEmail}
                 </button>
               </>
-            ):(
+            ) : (
               <p>{lang === 'ar' ? 'سجّل الدخول عبر Pi Network للبدء.' : 'Login with Pi Network to start.'}</p>
-             ) }
+            )}
 
             <hr />
             <h3>{t.piAccount}</h3>
             {piUsername ? (
               <p>
                 {t.welcomePi} @{piUsername}
-                <button
-                  className="outline-btn"
-                  onClick={() => {
-                    setPiUsername('');
-                    localStorage.removeItem('piUsername');
-                  }}
-                >
-                  {t.piLogout}
-                </button>
               </p>
             ) : (
               <button className="outline-btn" onClick={loginWithPi} disabled={busy}>
