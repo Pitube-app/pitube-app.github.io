@@ -55,6 +55,17 @@ export default function App() {
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [userLikes, setUserLikes] = useState<Set<string>>(new Set());
 
+  // حالات صفحة القناة
+  const [channelTab, setChannelTab] = useState<'all' | 'long' | 'shorts'>('all');
+  const [editingChannel, setEditingChannel] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editAvatarUrl, setEditAvatarUrl] = useState('');
+  const [editBannerUrl, setEditBannerUrl] = useState('');
+  const [channelStats, setChannelStats] = useState({
+    videos: 0, views: 0, likes: 0, subscribers: 0
+  });
+
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
@@ -71,9 +82,7 @@ export default function App() {
           version: '2.0',
           sandbox: import.meta.env.VITE_PI_SANDBOX === 'true'
         });
-      } catch (error) {
-        console.error('Pi SDK init error', error);
-      }
+      } catch (error) { console.error('Pi SDK init error', error); }
     }
 
     supabase.auth.getSession().then(({ data }) => {
@@ -85,17 +94,12 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
       const meta = session?.user?.user_metadata;
-      if (meta?.pi_username) {
-        setPiUsername(meta.pi_username);
-      } else {
-        setPiUsername('');
-      }
+      if (meta?.pi_username) setPiUsername(meta.pi_username);
+      else setPiUsername('');
     });
 
     loadVideos();
-    return () => {
-      listener.subscription.unsubscribe();
-    };
+    return () => listener.subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -109,36 +113,30 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    if (videos.length > 0) {
-      loadLikeCounts(videos.map(v => v.id));
-    }
+    if (videos.length > 0) loadLikeCounts(videos.map(v => v.id));
   }, [videos]);
 
   async function loadChannel(userId: string) {
-    const { data, error } = await supabase
-      .from('channels')
-      .select('*')
-      .eq('owner_id', userId)
-      .maybeSingle();
-    if (error) { console.error('loadChannel error:', error.message); return; }
-    setChannel(data);
+    const { data } = await supabase.from('channels').select('*').eq('owner_id', userId).maybeSingle();
+    if (data) {
+      setChannel(data);
+      setEditName(data.name);
+      setEditDesc(data.description || '');
+      setEditAvatarUrl(data.avatar_url || '');
+      setEditBannerUrl(data.banner_url || '');
+    }
   }
 
   async function loadVideos() {
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('videos')
       .select('*, channels(name, handle, avatar_url)')
       .order('published_at', { ascending: false });
-    if (error) { console.error('loadVideos error:', error.message); return; }
     setVideos(data || []);
   }
 
   async function loadLikeCounts(videoIds: string[]) {
-    const { data, error } = await supabase
-      .from('likes')
-      .select('video_id')
-      .in('video_id', videoIds);
-    if (error) { console.error('loadLikeCounts error:', error.message); return; }
+    const { data } = await supabase.from('likes').select('video_id').in('video_id', videoIds);
     const counts: Record<string, number> = {};
     (data || []).forEach((row: any) => {
       counts[row.video_id] = (counts[row.video_id] || 0) + 1;
@@ -147,42 +145,61 @@ export default function App() {
   }
 
   async function loadUserLikes(userId: string) {
-    const { data, error } = await supabase
-      .from('likes')
-      .select('video_id')
-      .eq('user_id', userId);
-    if (error) { console.error('loadUserLikes error:', error.message); return; }
+    const { data } = await supabase.from('likes').select('video_id').eq('user_id', userId);
     setUserLikes(new Set((data || []).map((r: any) => r.video_id)));
   }
 
+  // إحصائيات القناة (تحديث تلقائي عند تغير القناة أو الفيديوهات)
+  useEffect(() => {
+    if (!channel) return;
+    const channelVideos = videos.filter(v => v.channel_id === channel.id);
+    const totalViews = channelVideos.reduce((sum, v) => sum + (v.views_count || 0), 0);
+    const totalLikes = channelVideos.reduce((sum, v) => sum + (likeCounts[v.id] || 0), 0);
+    (async () => {
+      const { count } = await supabase
+        .from('subscriptions')
+        .select('*', { count: 'exact', head: true })
+        .eq('channel_id', channel.id);
+      setChannelStats({
+        videos: channelVideos.length,
+        views: totalViews,
+        likes: totalLikes,
+        subscribers: count || 0
+      });
+    })();
+  }, [channel, videos, likeCounts]);
+
   async function toggleLike(videoId: string) {
-    if (!session?.user) {
-      setMessage(lang === 'ar' ? 'سجّل الدخول للإعجاب.' : 'Login to like.');
-      return;
-    }
-    const alreadyLiked = userLikes.has(videoId);
-    if (alreadyLiked) {
-      const { error } = await supabase
-        .from('likes')
-        .delete()
-        .eq('video_id', videoId)
-        .eq('user_id', session.user.id);
-      if (error) { console.error('unlike error:', error.message); return; }
-      setUserLikes(prev => { const next = new Set(prev); next.delete(videoId); return next; });
-      setLikeCounts(prev => ({
-        ...prev,
-        [videoId]: Math.max(0, (prev[videoId] || 1) - 1)
-      }));
+    if (!session?.user) { setMessage(lang === 'ar' ? 'سجّل الدخول للإعجاب.' : 'Login to like.'); return; }
+    if (userLikes.has(videoId)) {
+      await supabase.from('likes').delete().eq('video_id', videoId).eq('user_id', session.user.id);
+      setUserLikes(prev => { const n = new Set(prev); n.delete(videoId); return n; });
+      setLikeCounts(prev => ({ ...prev, [videoId]: Math.max(0, (prev[videoId] || 1) - 1) }));
     } else {
-      const { error } = await supabase
-        .from('likes')
-        .insert({ video_id: videoId, user_id: session.user.id });
-      if (error) { console.error('like error:', error.message); setMessage(error.message); return; }
+      await supabase.from('likes').insert({ video_id: videoId, user_id: session.user.id });
       setUserLikes(prev => new Set(prev).add(videoId));
-      setLikeCounts(prev => ({
-        ...prev,
-        [videoId]: (prev[videoId] || 0) + 1
-      }));
+      setLikeCounts(prev => ({ ...prev, [videoId]: (prev[videoId] || 0) + 1 }));
+    }
+  }
+
+  async function saveChannel() {
+    if (!channel) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.from('channels').update({
+        name: editName.trim() || channel.name,
+        description: editDesc.trim(),
+        avatar_url: editAvatarUrl.trim(),
+        banner_url: editBannerUrl.trim()
+      }).eq('id', channel.id);
+      if (error) throw error;
+      setMessage(lang === 'ar' ? 'تم تحديث القناة ✅' : 'Channel updated ✅');
+      setEditingChannel(false);
+      await loadChannel(channel.owner_id);
+    } catch (error: any) {
+      setMessage('Error: ' + error.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -193,146 +210,86 @@ export default function App() {
   }
 
   async function loginWithPi() {
-    setBusy(true);
-    setMessage('');
+    setBusy(true); setMessage('');
     try {
       // @ts-ignore
       if (!window.Pi) throw new Error('Pi SDK not loaded');
       // @ts-ignore
-      const auth = await window.Pi.authenticate(['username'], (incomplete: any) =>
-        console.log('incomplete', incomplete)
-      );
-
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pi-auth`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
-          },
-          body: JSON.stringify({ accessToken: auth.accessToken })
-        }
-      );
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Auth failed');
-      }
-
-      const { session, user } = await res.json();
-
-      await supabase.auth.setSession({
-        access_token: session.access_token,
-        refresh_token: session.refresh_token
+      const auth = await window.Pi.authenticate(['username'], (incomplete: any) => console.log('incomplete', incomplete));
+      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/pi-auth`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}` },
+        body: JSON.stringify({ accessToken: auth.accessToken })
       });
-
+      if (!res.ok) { const err = await res.json(); throw new Error(err.error || 'Auth failed'); }
+      const { session, user } = await res.json();
+      await supabase.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token });
       setPiUsername(user.pi_username);
       setMessage(lang === 'ar' ? `مرحباً @${user.pi_username}` : `Welcome @${user.pi_username}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Pi login failed');
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
   async function uploadVideo(event: FormEvent) {
     event.preventDefault();
-    if (!session?.user) {
-      setMessage(lang === 'ar' ? 'سجل الدخول أولاً لرفع الفيديو.' : 'Please login first.');
-      return;
-    }
-    if (!channel) {
-      setMessage(lang === 'ar' ? 'تأكد من تشغيل دالة إنشاء القناة التلقائية.' : 'Channel not found.');
-      return;
-    }
-    if (!selectedFile) {
-      setMessage(lang === 'ar' ? 'اختر ملف فيديو أولاً.' : 'Choose a video file first.');
-      return;
-    }
-    if (!selectedFile.type.startsWith('video/')) {
-      setMessage(lang === 'ar' ? 'الملف المختار ليس ملف فيديو.' : 'Selected file is not a video.');
-      return;
-    }
-    if (selectedFile.size > 500 * 1024 * 1024) {
-      setMessage(lang === 'ar' ? 'حجم الفيديو يتجاوز الحد المسموح (500MB).' : 'File too large (500MB max).');
-      return;
-    }
+    if (!session?.user) return setMessage(lang === 'ar' ? 'سجل الدخول أولاً.' : 'Please login first.');
+    if (!channel) return setMessage(lang === 'ar' ? 'لا توجد قناة.' : 'Channel not found.');
+    if (!selectedFile) return setMessage(lang === 'ar' ? 'اختر ملف فيديو.' : 'Choose a video file first.');
+    if (!selectedFile.type.startsWith('video/')) return setMessage('Not a video');
+    if (selectedFile.size > 500 * 1024 * 1024) return setMessage('Max 500MB');
 
-    setBusy(true);
-    setMessage(lang === 'ar' ? 'جاري رفع الفيديو...' : 'Uploading video...');
+    setBusy(true); setMessage(lang === 'ar' ? 'جاري الرفع...' : 'Uploading...');
     const safeName = selectedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
     const path = `${session.user.id}/videos/${crypto.randomUUID()}-${safeName}`;
-
     try {
-      const { error: storageError } = await supabase.storage
-        .from('channel-media')
-        .upload(path, selectedFile, {
-          cacheControl: '3600',
-          upsert: false,
-          contentType: selectedFile.type
-        });
+      const { error: storageError } = await supabase.storage.from('channel-media').upload(path, selectedFile, { cacheControl: '3600', upsert: false, contentType: selectedFile.type });
       if (storageError) throw storageError;
-
       const { data: publicData } = supabase.storage.from('channel-media').getPublicUrl(path);
-
       const { error: insertError } = await supabase.from('videos').insert({
-        channel_id: channel.id,
-        title: title.trim(),
-        description: description.trim(),
-        video_url: publicData.publicUrl,
-        storage_path: path,
-        is_short: isShort
+        channel_id: channel.id, title: title.trim(), description: description.trim(),
+        video_url: publicData.publicUrl, storage_path: path, is_short: isShort
       });
-
-      if (insertError) {
-        await supabase.storage.from('channel-media').remove([path]);
-        throw insertError;
-      }
-
-      setTitle('');
-      setDescription('');
-      setSelectedFile(null);
-      setBusy(false);
-      setMessage(lang === 'ar' ? 'تم نشر الفيديو بنجاح في PiTube.' : 'Video published successfully.');
+      if (insertError) { await supabase.storage.from('channel-media').remove([path]); throw insertError; }
+      setTitle(''); setDescription(''); setSelectedFile(null);
+      setMessage(lang === 'ar' ? 'تم النشر!' : 'Published!');
       await loadVideos();
       setPage('home');
     } catch (error: any) {
       setMessage('Error: ' + (error?.message || JSON.stringify(error)));
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   }
 
   async function deleteVideo(video: Video) {
     if (!session?.user || !window.confirm(t.confirmDelete)) return;
     setBusy(true);
     try {
-      const { error: rowError } = await supabase.from('videos').delete().eq('id', video.id);
-      if (rowError) throw rowError;
-      if (video.storage_path) {
-        await supabase.storage.from('channel-media').remove([video.storage_path]);
-      }
+      await supabase.from('videos').delete().eq('id', video.id);
+      if (video.storage_path) await supabase.storage.from('channel-media').remove([video.storage_path]);
       setMessage(t.deleted);
       await loadVideos();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Delete failed');
-    } finally {
-      setBusy(false);
-    }
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Delete failed'); }
+    finally { setBusy(false); }
   }
 
   const visibleVideos = useMemo(() => {
     return videos.filter((video) => {
-      const matchesSearch = `${video.title} ${video.description || ''}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
-      const matchesCategory =
-        activeCategory === categoriesMap[lang][0] ||
-        (video.description || '').includes(activeCategory);
+      const matchesSearch = `${video.title} ${video.description || ''}`.toLowerCase().includes(search.toLowerCase());
+      const matchesCategory = activeCategory === categoriesMap[lang][0] || (video.description || '').includes(activeCategory);
       return matchesSearch && matchesCategory;
     });
   }, [videos, search, activeCategory, lang]);
+
+  const channelVideos = useMemo(() => {
+    if (!channel) return [];
+    return videos.filter(v => v.channel_id === channel.id);
+  }, [videos, channel]);
+
+  const filteredChannelVideos = useMemo(() => {
+    if (channelTab === 'long') return channelVideos.filter(v => !v.is_short);
+    if (channelTab === 'shorts') return channelVideos.filter(v => v.is_short);
+    return channelVideos;
+  }, [channelVideos, channelTab]);
 
   return (
     <div className="app-shell">
@@ -340,39 +297,25 @@ export default function App() {
         <button className="outline-btn" onClick={toggleLang} title="Change language">
           {t.langSwitch}
         </button>
-
         <button className="brand" onClick={() => setPage('home')}>
           <span className="brand-mark">▶</span>
           <span>PiTube</span>
         </button>
-
         <div className="search-box">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t.searchPlaceholder}
-          />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchPlaceholder} />
           <span>⌕</span>
         </div>
-
         <div className="top-actions">
           {piUsername ? (
             <span className="user-chip">@{piUsername}</span>
           ) : (
-            <button className="outline-btn" onClick={() => setPage('profile')} disabled={busy}>
-              {t.loginPi}
-            </button>
+            <button className="outline-btn" onClick={() => setPage('profile')} disabled={busy}>{t.loginPi}</button>
           )}
         </div>
       </header>
 
       <main>
-        {message && (
-          <div className="notice">
-            <span>{message}</span>
-            <button onClick={() => setMessage('')}>✕</button>
-          </div>
-        )}
+        {message && <div className="notice"><span>{message}</span><button onClick={() => setMessage('')}>✕</button></div>}
 
         {page === 'home' && (
           <>
@@ -381,42 +324,21 @@ export default function App() {
                 <p className="eyebrow">{t.heroEyebrow}</p>
                 <h1>{t.heroTitle}</h1>
                 <p>{t.heroDesc}</p>
-                <button className="primary-btn" onClick={() => setPage('create')}>
-                  {t.uploadBtn}
-                </button>
+                <button className="primary-btn" onClick={() => setPage('create')}>{t.uploadBtn}</button>
               </div>
-              <div className="welcome-icon">
-                Pi<span>▶</span>
-              </div>
+              <div className="welcome-icon">Pi<span>▶</span></div>
             </section>
-
             <div className="section-heading">
-              <div>
-                <h2>{t.discoverTitle}</h2>
-                <p>{t.discoverDesc}</p>
-              </div>
-              <span className="video-count">
-                {visibleVideos.length} {lang === 'ar' ? 'فيديو' : 'videos'}
-              </span>
+              <div><h2>{t.discoverTitle}</h2><p>{t.discoverDesc}</p></div>
+              <span className="video-count">{visibleVideos.length} {lang === 'ar' ? 'فيديو' : 'videos'}</span>
             </div>
-
             <nav className="categories">
               {categoriesMap[lang].map((cat) => (
-                <button
-                  key={cat}
-                  className={activeCategory === cat ? 'active' : ''}
-                  onClick={() => setActiveCategory(cat)}
-                >
-                  {cat}
-                </button>
+                <button key={cat} className={activeCategory === cat ? 'active' : ''} onClick={() => setActiveCategory(cat)}>{cat}</button>
               ))}
             </nav>
-
             {visibleVideos.length === 0 ? (
-              <div className="empty-state">
-                <div>▶</div>
-                <h3>{t.noVideos}</h3>
-              </div>
+              <div className="empty-state"><div>▶</div><h3>{t.noVideos}</h3></div>
             ) : (
               <div className="video-grid">
                 {visibleVideos.map((video) => {
@@ -429,34 +351,18 @@ export default function App() {
                         <span className="play-badge">▶</span>
                         {video.is_short && <span className="short-badge">SHORT</span>}
                       </button>
-
                       <div className="video-info">
-                        <div className="avatar">
-                          {(video.channels?.name || 'P').slice(0, 1)}
-                        </div>
+                        <div className="avatar">{(video.channels?.name || 'P').slice(0, 1)}</div>
                         <div className="video-copy">
                           <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
                           <p>{video.channels?.name || 'PiTube'}</p>
-                          <small>
-                            {Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')}{' '}
-                            {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
-                          </small>
+                          <small>{Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')} {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</small>
                         </div>
-                        <button
-                          className={`like-btn ${isLiked ? 'liked' : ''}`}
-                          onClick={() => toggleLike(video.id)}
-                          title={isLiked ? t.liked : t.like}
-                        >
+                        <button className={`like-btn ${isLiked ? 'liked' : ''}`} onClick={() => toggleLike(video.id)} title={isLiked ? t.liked : t.like}>
                           {isLiked ? '❤️' : '🤍'} {likesCount}
                         </button>
                         {session?.user.id === channel?.owner_id && video.channel_id === channel?.id && (
-                          <button
-                            className="delete-btn"
-                            onClick={() => deleteVideo(video)}
-                            title={t.delete}
-                          >
-                            🗑
-                          </button>
+                          <button className="delete-btn" onClick={() => deleteVideo(video)} title={t.delete}>🗑</button>
                         )}
                       </div>
                     </article>
@@ -469,136 +375,195 @@ export default function App() {
 
         {page === 'create' && (
           <section className="panel form-panel">
-            <button className="back-btn" onClick={() => setPage('home')}>
-              → {t.back}
-            </button>
+            <button className="back-btn" onClick={() => setPage('home')}>→ {t.back}</button>
             <h1>{t.newVideo}</h1>
             <p className="muted">{t.uploadSuccess}</p>
-
             {!session && <div className="warning">{t.signInEmail}</div>}
-
             <form onSubmit={uploadVideo} className="upload-form">
-              <label>
-                {t.videoTitle}
-                <input
-                  required
-                  maxLength={120}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={t.videoTitle}
-                />
-              </label>
-              <label>
-                {t.videoDesc}
-                <textarea
-                  rows={4}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={t.videoDesc}
-                />
-              </label>
-              <label className="file-drop">
-                {t.videoFile}
-                <input
-                  id="video-file"
-                  type="file"
-                  accept="video/*"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                />
-              </label>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={isShort}
-                  onChange={(e) => setIsShort(e.target.checked)}
-                />
-                {t.short}
-              </label>
-              <button
-                className="primary-btn full-btn"
-                disabled={busy || !session}
-                type="submit"
-              >
-                {busy ? t.uploading : t.publish}
-              </button>
+              <label>{t.videoTitle}<input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.videoTitle} /></label>
+              <label>{t.videoDesc}<textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t.videoDesc} /></label>
+              <label className="file-drop">{t.videoFile}<input id="video-file" type="file" accept="video/*" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} /></label>
+              <label className="check-row"><input type="checkbox" checked={isShort} onChange={(e) => setIsShort(e.target.checked)} />{t.short}</label>
+              <button className="primary-btn full-btn" disabled={busy || !session} type="submit">{busy ? t.uploading : t.publish}</button>
             </form>
           </section>
         )}
 
         {page === 'profile' && (
-          <section className="panel profile-panel">
-            <h1>{t.myAccount}</h1>
-
-            {session ? (
+          <section className="channel-profile-page">
+            {!session ? (
+              <div className="panel profile-panel">
+                <h1>{t.myAccount}</h1>
+                <p>{t.signInEmail}</p>
+              </div>
+            ) : !channel ? (
+              <div className="panel profile-panel"><h1>{t.myAccount}</h1><p>...</p></div>
+            ) : (
               <>
-                <p>
-                  {t.channel}: <b>{channel?.name || '...'}</b>
-                </p>
-                <p>
-                  {t.handle}: <b>{channel?.handle || '...'}</b>
-                </p>
-                <button className="outline-btn" onClick={logout}>
-                  {t.logoutEmail}
-                </button>
-              </>
-            ) : (
-              <p>{lang === 'ar' ? 'سجّل الدخول عبر Pi Network للبدء.' : 'Login with Pi Network to start.'}</p>
-            )}
+                {/* Banner */}
+                <div className="channel-banner" style={{
+                  backgroundImage: channel.banner_url ? `url(${channel.banner_url})` : 'linear-gradient(135deg, #8B5CF6, #2D1B4E)',
+                  backgroundSize: 'cover', backgroundPosition: 'center',
+                  height: 180, borderRadius: '16px 16px 0 0', position: 'relative'
+                }} />
 
-            <hr />
-            <h3>{t.piAccount}</h3>
-            {piUsername ? (
-              <p>
-                {t.welcomePi} @{piUsername}
-              </p>
-            ) : (
-              <button className="outline-btn" onClick={loginWithPi} disabled={busy}>
-                {t.loginPi}
-              </button>
+                {/* Header + Avatar */}
+                <div className="panel channel-header" style={{
+                  borderRadius: '0 0 16px 16px',
+                  marginTop: 0,
+                  padding: '0 24px 24px',
+                  position: 'relative'
+                }}>
+                  <div style={{
+                    width: 110, height: 110, borderRadius: '50%',
+                    background: '#1A1626',
+                    border: '4px solid #1A1626',
+                    marginTop: -55,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 42, fontWeight: 'bold', color: '#F5B841',
+                    overflow: 'hidden'
+                  }}>
+                    {channel.avatar_url ? (
+                      <img src={channel.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : (
+                      channel.name.slice(0, 1).toUpperCase()
+                    )}
+                  </div>
+
+                  {editingChannel ? (
+                    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <input className="input-field" placeholder={t.channelName} value={editName} onChange={e => setEditName(e.target.value)} />
+                      <textarea className="input-field" rows={2} placeholder={t.channelDesc} value={editDesc} onChange={e => setEditDesc(e.target.value)} />
+                      <input className="input-field" placeholder={t.avatarUrl} value={editAvatarUrl} onChange={e => setEditAvatarUrl(e.target.value)} />
+                      <input className="input-field" placeholder={t.bannerUrl} value={editBannerUrl} onChange={e => setEditBannerUrl(e.target.value)} />
+                      <div style={{ display: 'flex', gap: 10 }}>
+                        <button className="primary-btn" onClick={saveChannel} disabled={busy}>{t.save}</button>
+                        <button className="outline-btn" onClick={() => setEditingChannel(false)}>{t.cancel}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+                        <div>
+                          <h1 style={{ margin: 0 }}>{channel.name}</h1>
+                          <p style={{ color: '#A09BB5', margin: '4px 0' }}>@{channel.handle}</p>
+                          {channel.description && (
+                            <p style={{ color: '#A09BB5', maxWidth: 500, marginTop: 8 }}>{channel.description}</p>
+                          )}
+                          <p style={{ color: '#A09BB5', fontSize: 13, marginTop: 8 }}>
+                            {t.joinedOn} {new Date(channel.created_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
+                          </p>
+                        </div>
+                        <button className="primary-btn" onClick={() => setEditingChannel(true)}>{t.editChannel}</button>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Stats */}
+                  <div style={{ display: 'flex', gap: 24, marginTop: 20, flexWrap: 'wrap' }}>
+                    <Stat number={channelStats.videos} label={t.statsVideos} />
+                    <Stat number={channelStats.views} label={t.statsViews} />
+                    <Stat number={channelStats.likes} label={t.statsLikes} />
+                    <Stat number={channelStats.subscribers} label={t.subscribers} />
+                  </div>
+                </div>
+
+                {/* Tabs */}
+                <div style={{
+                  display: 'flex', gap: 12, margin: '24px 0 16px', overflowX: 'auto'
+                }}>
+                  {([
+                    ['all', t.allVideos],
+                    ['long', t.longVideos],
+                    ['shorts', t.shorts]
+                  ] as const).map(([k, label]) => (
+                    <button
+                      key={k}
+                      onClick={() => setChannelTab(k as any)}
+                      className={channelTab === k ? 'primary-btn' : 'outline-btn'}
+                      style={{ padding: '8px 18px', whiteSpace: 'nowrap' }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Videos */}
+                {filteredChannelVideos.length === 0 ? (
+                  <div className="empty-state">
+                    <div>▶</div>
+                    <h3>
+                      {channelTab === 'shorts' ? t.noShorts :
+                       channelTab === 'long' ? t.noLongVideos : t.noVideos}
+                    </h3>
+                  </div>
+                ) : (
+                  <div className="video-grid">
+                    {filteredChannelVideos.map((video) => {
+                      const isLiked = userLikes.has(video.id);
+                      const likesCount = likeCounts[video.id] || 0;
+                      return (
+                        <article className="video-card" key={video.id}>
+                          <button className="thumb" onClick={() => setPlaying(video)}>
+                            <video src={video.video_url} preload="metadata" muted />
+                            <span className="play-badge">▶</span>
+                            {video.is_short && <span className="short-badge">SHORT</span>}
+                          </button>
+                          <div className="video-info">
+                            <div className="video-copy">
+                              <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
+                              <small>{Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')} {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</small>
+                            </div>
+                            <button className={`like-btn ${isLiked ? 'liked' : ''}`} onClick={() => toggleLike(video.id)}>
+                              {isLiked ? '❤️' : '🤍'} {likesCount}
+                            </button>
+                            <button className="delete-btn" onClick={() => deleteVideo(video)} title={t.delete}>🗑</button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div style={{ marginTop: 32, padding: '16px 0', borderTop: '1px solid #2E2745' }}>
+                  <button className="outline-btn" onClick={logout}>{t.logoutEmail}</button>
+                </div>
+              </>
             )}
           </section>
         )}
       </main>
 
       <nav className="bottom-nav">
-        <button
-          className={page === 'home' ? 'selected' : ''}
-          onClick={() => setPage('home')}
-        >
-          ⌂ {t.home}
-        </button>
-        <button
-          className={page === 'create' ? 'selected' : ''}
-          onClick={() => setPage('create')}
-        >
-          + {t.create}
-        </button>
-        <button
-          className={page === 'profile' ? 'selected' : ''}
-          onClick={() => setPage('profile')}
-        >
-          ◉ {t.profile}
-        </button>
+        <button className={page === 'home' ? 'selected' : ''} onClick={() => setPage('home')}>⌂ {t.home}</button>
+        <button className={page === 'create' ? 'selected' : ''} onClick={() => setPage('create')}>+ {t.create}</button>
+        <button className={page === 'profile' ? 'selected' : ''} onClick={() => setPage('profile')}>◉ {t.profile}</button>
       </nav>
 
       {playing && (
         <div className="modal" onClick={() => setPlaying(null)}>
           <div className="player-box" onClick={(e) => e.stopPropagation()}>
-            <button className="close-player" onClick={() => setPlaying(null)}>
-              ✕
-            </button>
+            <button className="close-player" onClick={() => setPlaying(null)}>✕</button>
             <video src={playing.video_url} controls autoPlay />
             <div className="player-likes" style={{ padding: '12px', display: 'flex', alignItems: 'center', gap: 10 }}>
-              <button
-                className={`like-btn ${userLikes.has(playing.id) ? 'liked' : ''}`}
-                onClick={() => toggleLike(playing.id)}
-              >
+              <button className={`like-btn ${userLikes.has(playing.id) ? 'liked' : ''}`} onClick={() => toggleLike(playing.id)}>
                 {userLikes.has(playing.id) ? '❤️' : '🤍'} {likeCounts[playing.id] || 0} {t.likes}
               </button>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Stat({ number, label }: { number: number; label: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <span style={{ fontSize: 22, fontWeight: 'bold', color: '#F5B841' }}>
+        {number.toLocaleString('en')}
+      </span>
+      <span style={{ fontSize: 12, color: '#A09BB5' }}>{label}</span>
     </div>
   );
 }
