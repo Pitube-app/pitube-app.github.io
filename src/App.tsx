@@ -537,14 +537,6 @@ export default function App() {
                       ? `url(${channel.banner_url})`
                       : 'radial-gradient(circle at 18% 60%,#4d20b9 0,transparent 34%),radial-gradient(circle at 80% 10%,#8b22f4 0,transparent 35%),linear-gradient(110deg,#120b2c,#28105c 55%,#100a23)'
                   }}>
-                    <div className="banner-content">
-                      <div className="banner-logo">
-                        <span className="pi-mark">π</span>
-                        <span>PiTube</span>
-                      </div>
-                      <div className="tagline">{lang === 'ar' ? 'شاهد • اكتشف • استمتع' : 'Watch • Discover • Enjoy'}</div>
-                    </div>
-                  </div>
 
                   {/* Channel Header */}
                   <section className="channel">
