@@ -55,16 +55,16 @@ export default function App() {
   const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
   const [userLikes, setUserLikes] = useState<Set<string>>(new Set());
 
-  // Channel profile state
-  const [channelTab, setChannelTab] = useState<'home' | 'about' | 'playlists' | 'shorts' | 'videos'>('home');
+  const [channelTab, setChannelTab] = useState<'home' | 'videos' | 'shorts' | 'playlists' | 'about'>('home');
   const [editingChannel, setEditingChannel] = useState(false);
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [bannerFile, setBannerFile] = useState<File | null>(null);
-  const [avatarPreview, setAvatarPreview] = useState<string>('');
-  const [bannerPreview, setBannerPreview] = useState<string>('');
+  const [avatarPreview, setAvatarPreview] = useState('');
+  const [bannerPreview, setBannerPreview] = useState('');
   const [channelStats, setChannelStats] = useState({ videos: 0, views: 0, likes: 0, subscribers: 0 });
+  const [subscribed, setSubscribed] = useState(false);
 
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
@@ -132,8 +132,17 @@ export default function App() {
         likes: totalLikes,
         subscribers: count || 0
       });
+      if (session?.user) {
+        const { data: sub } = await supabase
+          .from('subscriptions')
+          .select('id')
+          .eq('channel_id', channel.id)
+          .eq('subscriber_id', session.user.id)
+          .maybeSingle();
+        setSubscribed(!!sub);
+      }
     })();
-  }, [channel, videos, likeCounts]);
+  }, [channel, videos, likeCounts, session]);
 
   async function loadChannel(userId: string) {
     const { data } = await supabase.from('channels').select('*').eq('owner_id', userId).maybeSingle();
@@ -174,6 +183,19 @@ export default function App() {
       await supabase.from('likes').insert({ video_id: videoId, user_id: session.user.id });
       setUserLikes(prev => new Set(prev).add(videoId));
       setLikeCounts(prev => ({ ...prev, [videoId]: (prev[videoId] || 0) + 1 }));
+    }
+  }
+
+  async function toggleSubscribe() {
+    if (!session?.user || !channel) return;
+    if (subscribed) {
+      await supabase.from('subscriptions').delete().eq('channel_id', channel.id).eq('subscriber_id', session.user.id);
+      setSubscribed(false);
+      setChannelStats(prev => ({ ...prev, subscribers: Math.max(0, prev.subscribers - 1) }));
+    } else {
+      await supabase.from('subscriptions').insert({ channel_id: channel.id, subscriber_id: session.user.id });
+      setSubscribed(true);
+      setChannelStats(prev => ({ ...prev, subscribers: prev.subscribers + 1 }));
     }
   }
 
@@ -300,7 +322,6 @@ export default function App() {
   }), [videos, search, activeCategory, lang]);
 
   const channelVideos = useMemo(() => channel ? videos.filter(v => v.channel_id === channel.id) : [], [videos, channel]);
-
   const filteredChannelVideos = useMemo(() => {
     if (channelTab === 'shorts') return channelVideos.filter(v => v.is_short);
     if (channelTab === 'videos') return channelVideos.filter(v => !v.is_short);
@@ -308,83 +329,98 @@ export default function App() {
   }, [channelVideos, channelTab]);
 
   return (
-    <div className={`app-shell ${lang === 'en' ? 'ltr' : 'rtl'}`}>
-      {/* Sidebar */}
-      <aside className="sidebar">
-        <button className="sidebar-brand" onClick={() => setPage('home')}>
-          <span className="brand-logo">Pi</span>
-          <span>PiTube</span>
+    <div className="app-shell">
+      {/* Topbar */}
+      <header className="topbar">
+        <button className="brand" onClick={() => setPage('home')}>
+          <span className="pi-mark">π</span>
+          <span><b>Pi</b>Tube</span>
         </button>
-        <nav>
-          <button className={page === 'home' ? 'active' : ''} onClick={() => setPage('home')}>
-            🏠 {t.home}
-          </button>
-          <button className={page === 'shorts' ? 'active' : ''} onClick={() => setPage('shorts')}>
-            ⚡ Shorts
-          </button>
-          <button className={page === 'explore' ? 'active' : ''} onClick={() => setPage('explore')}>
-            🧭 {lang === 'ar' ? 'استكشاف' : 'Explore'}
-          </button>
-          <button className={page === 'create' ? 'active' : ''} onClick={() => setPage('create')}>
-            + {t.create}
-          </button>
-          <button className={page === 'profile' ? 'active' : ''} onClick={() => setPage('profile')}>
-            👤 {t.profile}
-          </button>
-        </nav>
-        <div className="sidebar-bottom">
-          <button className="lang-btn" onClick={toggleLang}>{t.langSwitch}</button>
+
+        <div className="search">
+          <input
+            type="search"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder={t.searchPlaceholder}
+            aria-label="Search"
+          />
+          <button aria-label="Search">⌕</button>
         </div>
-      </aside>
 
-      {/* Main content */}
-      <div className="main-content">
-        {/* Top bar */}
-        <header className="topbar">
-          <button className="outline-btn" onClick={toggleLang}>{t.langSwitch}</button>
-          <div className="search-box">
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t.searchPlaceholder} />
-            <span>🔍</span>
-          </div>
-          <div className="top-actions">
-            {piUsername ? (
-              <span className="user-chip">
-                <span className="avatar-mini">{piUsername[0].toUpperCase()}</span>
-                @{piUsername}
-              </span>
-            ) : (
-              <button className="outline-btn" onClick={() => setPage('profile')} disabled={busy}>{t.loginPi}</button>
-            )}
-          </div>
-        </header>
+        <div className="top-actions">
+          <button className="outline-btn" onClick={toggleLang} style={{ padding: '6px 12px', fontSize: 13 }}>
+            {t.langSwitch}
+          </button>
+          {piUsername ? (
+            <div className="avatar" title={`@${piUsername}`}>{piUsername[0].toUpperCase()}</div>
+          ) : (
+            <button className="outline-btn" onClick={() => setPage('profile')} disabled={busy}>
+              {t.loginPi}
+            </button>
+          )}
+        </div>
+      </header>
 
+      <div className="layout">
+        {/* Sidebar */}
+        <aside className="sidebar">
+          <button className={`nav-item ${page === 'home' ? 'active' : ''}`} onClick={() => setPage('home')}>
+            <span className="ico">⌂</span>{t.home}
+          </button>
+          <button className={`nav-item ${page === 'shorts' ? 'active' : ''}`} onClick={() => setPage('shorts')}>
+            <span className="ico">ϟ</span>Shorts
+          </button>
+          <button className={`nav-item ${page === 'explore' ? 'active' : ''}`} onClick={() => setPage('explore')}>
+            <span className="ico">◉</span>{lang === 'ar' ? 'استكشاف' : 'Explore'}
+          </button>
+          <button className={`nav-item ${page === 'create' ? 'active' : ''}`} onClick={() => setPage('create')}>
+            <span className="ico">▣</span>{t.create}
+          </button>
+          <button className={`nav-item ${page === 'profile' ? 'active' : ''}`} onClick={() => setPage('profile')}>
+            <span className="ico">♙</span>{t.profile}
+          </button>
+        </aside>
+
+        {/* Main */}
         <main>
           {message && <div className="notice"><span>{message}</span><button onClick={() => setMessage('')}>✕</button></div>}
 
-          {/* ============ HOME ============ */}
+          {/* HOME */}
           {page === 'home' && (
             <>
-              <section className="welcome">
-                <div>
-                  <p className="eyebrow">{t.heroEyebrow}</p>
-                  <h1>{t.heroTitle}</h1>
-                  <p>{t.heroDesc}</p>
-                  <button className="primary-btn" onClick={() => setPage('create')}>{t.uploadBtn}</button>
+              <section className="banner">
+                <div className="banner-content">
+                  <div className="banner-logo">
+                    <span className="pi-mark">π</span>
+                    <span>PiTube</span>
+                  </div>
+                  <div className="tagline">
+                    {lang === 'ar' ? 'شاهد • اكتشف • استمتع' : 'Watch • Discover • Enjoy'}
+                  </div>
+                  <div className="banner-note">
+                    {lang === 'ar' ? 'منصة الفيديوهات داخل عالم Pi Network' : 'Video platform inside Pi Network'}
+                  </div>
                 </div>
               </section>
-              <div className="section-heading">
-                <div><h2>{t.discoverTitle}</h2><p>{t.discoverDesc}</p></div>
-                <span className="video-count">{visibleVideos.length} {lang === 'ar' ? 'فيديو' : 'videos'}</span>
+
+              <div className="section-head">
+                <h2>▶ {t.discoverTitle}</h2>
+                <span>{t.discoverDesc}</span>
               </div>
+
               <nav className="categories">
                 {categoriesMap[lang].map(cat => (
-                  <button key={cat} className={activeCategory === cat ? 'active' : ''} onClick={() => setActiveCategory(cat)}>{cat}</button>
+                  <button key={cat} className={activeCategory === cat ? 'active' : ''} onClick={() => setActiveCategory(cat)}>
+                    {cat}
+                  </button>
                 ))}
               </nav>
+
               {visibleVideos.length === 0 ? (
                 <div className="empty-state"><div>▶</div><h3>{t.noVideos}</h3></div>
               ) : (
-                <div className="video-grid">
+                <div className="videos">
                   {visibleVideos.map(video => {
                     const isLiked = userLikes.has(video.id);
                     const likesCount = likeCounts[video.id] || 0;
@@ -395,13 +431,12 @@ export default function App() {
                           <span className="play-badge">▶</span>
                           {video.is_short && <span className="short-badge">SHORT</span>}
                         </button>
-                        <div className="video-info">
-                          <div className="avatar">{(video.channels?.name || 'P').slice(0, 1)}</div>
-                          <div className="video-copy">
-                            <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
-                            <p>{video.channels?.name || 'PiTube'}</p>
-                            <small>{Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')} {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</small>
-                          </div>
+                        <div className="video-title">{video.title}</div>
+                        <div className="video-meta">
+                          {Number(video.views_count || 0).toLocaleString(lang === 'ar' ? 'ar' : 'en')} {t.views} ·{' '}
+                          {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                           <button className={`like-btn ${isLiked ? 'liked' : ''}`} onClick={() => toggleLike(video.id)}>
                             {isLiked ? '❤️' : '🤍'} {likesCount}
                           </button>
@@ -417,11 +452,12 @@ export default function App() {
             </>
           )}
 
-          {/* ============ SHORTS ============ */}
+          {/* SHORTS */}
           {page === 'shorts' && (
             <>
-              <div className="section-heading">
-                <div><h2>⚡ Shorts</h2><p>{lang === 'ar' ? 'فيديوهات قصيرة' : 'Short videos'}</p></div>
+              <div className="section-head">
+                <h2>⚡ Shorts</h2>
+                <span>{lang === 'ar' ? 'فيديوهات قصيرة' : 'Short videos'}</span>
               </div>
               {videos.filter(v => v.is_short).length === 0 ? (
                 <div className="empty-state"><div>⚡</div><h3>{lang === 'ar' ? 'لا توجد Shorts بعد' : 'No shorts yet'}</h3></div>
@@ -439,28 +475,25 @@ export default function App() {
             </>
           )}
 
-          {/* ============ EXPLORE ============ */}
+          {/* EXPLORE */}
           {page === 'explore' && (
             <>
-              <div className="section-heading">
-                <div><h2>{lang === 'ar' ? 'استكشاف' : 'Explore'}</h2><p>{lang === 'ar' ? 'اكتشف قنوات وفيديوهات جديدة' : 'Discover new channels & videos'}</p></div>
+              <div className="section-head">
+                <h2>{lang === 'ar' ? 'استكشاف' : 'Explore'}</h2>
+                <span>{lang === 'ar' ? 'اكتشف محتوى جديد' : 'Discover new content'}</span>
               </div>
               {visibleVideos.length === 0 ? (
-                <div className="empty-state"><div>🧭</div><h3>{t.noVideos}</h3></div>
+                <div className="empty-state"><div>◉</div><h3>{t.noVideos}</h3></div>
               ) : (
-                <div className="video-grid">
+                <div className="videos">
                   {visibleVideos.map(video => (
                     <article className="video-card" key={video.id}>
                       <button className="thumb" onClick={() => setPlaying(video)}>
                         <video src={video.video_url} preload="metadata" muted />
                         <span className="play-badge">▶</span>
                       </button>
-                      <div className="video-info">
-                        <div className="video-copy">
-                          <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
-                          <p>{video.channels?.name || 'PiTube'}</p>
-                        </div>
-                      </div>
+                      <div className="video-title">{video.title}</div>
+                      <div className="video-meta">{video.channels?.name || 'PiTube'}</div>
                     </article>
                   ))}
                 </div>
@@ -468,7 +501,7 @@ export default function App() {
             </>
           )}
 
-          {/* ============ CREATE ============ */}
+          {/* CREATE */}
           {page === 'create' && (
             <section className="panel form-panel">
               <button className="back-btn" onClick={() => setPage('home')}>→ {t.back}</button>
@@ -476,18 +509,18 @@ export default function App() {
               <p className="muted">{t.uploadSuccess}</p>
               {!session && <div className="warning">{t.signInEmail}</div>}
               <form onSubmit={uploadVideo} className="upload-form">
-                <label>{t.videoTitle}<input required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} placeholder={t.videoTitle} /></label>
-                <label>{t.videoDesc}<textarea rows={4} value={description} onChange={e => setDescription(e.target.value)} placeholder={t.videoDesc} /></label>
-                <label className="file-drop">{t.videoFile}<input id="video-file" type="file" accept="video/*" onChange={e => setSelectedFile(e.target.files?.[0] || null)} /></label>
+                <label>{t.videoTitle}<input className="input-field" required maxLength={120} value={title} onChange={e => setTitle(e.target.value)} placeholder={t.videoTitle} /></label>
+                <label>{t.videoDesc}<textarea className="input-field" rows={4} value={description} onChange={e => setDescription(e.target.value)} placeholder={t.videoDesc} /></label>
+                <label className="file-drop">{t.videoFile}<input className="input-field" id="video-file" type="file" accept="video/*" onChange={e => setSelectedFile(e.target.files?.[0] || null)} /></label>
                 <label className="check-row"><input type="checkbox" checked={isShort} onChange={e => setIsShort(e.target.checked)} />{t.short}</label>
                 <button className="primary-btn full-btn" disabled={busy || !session} type="submit">{busy ? t.uploading : t.publish}</button>
               </form>
             </section>
           )}
 
-          {/* ============ PROFILE / CHANNEL ============ */}
+          {/* PROFILE / CHANNEL */}
           {page === 'profile' && (
-            <section className="channel-page">
+            <section>
               {!session ? (
                 <div className="panel profile-panel">
                   <h1>{t.myAccount}</h1>
@@ -498,39 +531,53 @@ export default function App() {
                 <div className="panel profile-panel"><h1>...</h1></div>
               ) : (
                 <>
-                  {/* Banner */}
+                  {/* Channel Banner */}
                   <div className="channel-banner" style={{
                     backgroundImage: channel.banner_url
                       ? `url(${channel.banner_url})`
-                      : 'linear-gradient(135deg, #4C1D95 0%, #8B5CF6 50%, #1A1626 100%)',
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center'
-                  }} />
+                      : 'radial-gradient(circle at 18% 60%,#4d20b9 0,transparent 34%),radial-gradient(circle at 80% 10%,#8b22f4 0,transparent 35%),linear-gradient(110deg,#120b2c,#28105c 55%,#100a23)'
+                  }}>
+                    <div className="banner-content">
+                      <div className="banner-logo">
+                        <span className="pi-mark">π</span>
+                        <span>PiTube</span>
+                      </div>
+                      <div className="tagline">{lang === 'ar' ? 'شاهد • اكتشف • استمتع' : 'Watch • Discover • Enjoy'}</div>
+                    </div>
+                  </div>
 
                   {/* Channel Header */}
-                  <div className="channel-header">
-                    <div className="channel-avatar-wrap">
-                      <div className="channel-avatar-big">
-                        {channel.avatar_url
-                          ? <img src={channel.avatar_url} alt="" />
-                          : <span>{channel.name.slice(0, 1).toUpperCase()}</span>}
-                      </div>
+                  <section className="channel">
+                    <div className="channel-avatar">
+                      {channel.avatar_url
+                        ? <img src={channel.avatar_url} alt="" />
+                        : channel.name.slice(0, 1).toUpperCase()}
                     </div>
-
                     <div className="channel-info">
                       <h1>{channel.name}</h1>
-                      <div className="channel-handle">@{channel.handle}</div>
-                      <div className="channel-stats-line">
-                        <span>{channelStats.subscribers.toLocaleString()} {t.subscribers}</span>
-                        <span> · </span>
-                        <span>{channelStats.videos} {t.statsVideos}</span>
+                      <div className="handle">@{channel.handle}</div>
+                      <div className="stats">
+                        {channelStats.subscribers.toLocaleString(lang === 'ar' ? 'ar' : 'en')} {t.subscribers} ·{' '}
+                        {channelStats.videos} {t.statsVideos}
                       </div>
-                      {channel.description && (
-                        <p className="channel-desc">{channel.description}</p>
+                      {channel.description && <p className="description">{channel.description}</p>}
+
+                      {!editingChannel && (
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          <button className="subscribe" onClick={toggleSubscribe}>
+                            {subscribed ? `✓ ${t.subscribed}` : `＋ ${t.subscribe}`}
+                          </button>
+                          <button className="outline-btn" onClick={() => setEditingChannel(true)}>
+                            ✏️ {t.editChannel}
+                          </button>
+                        </div>
                       )}
                     </div>
+                  </section>
 
-                    {editingChannel ? (
+                  {/* Edit form */}
+                  {editingChannel && (
+                    <div className="panel" style={{ marginBottom: 16 }}>
                       <div className="channel-edit-form">
                         <input className="input-field" placeholder={t.channelName} value={editName} onChange={e => setEditName(e.target.value)} />
                         <textarea className="input-field" rows={2} placeholder={t.channelDesc} value={editDesc} onChange={e => setEditDesc(e.target.value)} />
@@ -560,17 +607,11 @@ export default function App() {
                           <button className="outline-btn" onClick={() => setEditingChannel(false)}>{t.cancel}</button>
                         </div>
                       </div>
-                    ) : (
-                      <div className="channel-actions">
-                        <button className="primary-btn" onClick={() => setEditingChannel(true)}>
-                          ✏️ {t.editChannel}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  {/* Channel Tabs */}
-                  <div className="channel-tabs">
+                  {/* Tabs */}
+                  <nav className="tabs" aria-label="Channel sections">
                     {[
                       ['home', lang === 'ar' ? 'الرئيسية' : 'Home'],
                       ['videos', lang === 'ar' ? 'الفيديوهات' : 'Videos'],
@@ -578,20 +619,26 @@ export default function App() {
                       ['playlists', lang === 'ar' ? 'قوائم التشغيل' : 'Playlists'],
                       ['about', lang === 'ar' ? 'حول' : 'About']
                     ].map(([k, label]) => (
-                      <button key={k} className={channelTab === k ? 'active' : ''} onClick={() => setChannelTab(k as any)}>
+                      <button
+                        key={k}
+                        className={`tab ${channelTab === k ? 'active' : ''}`}
+                        onClick={() => setChannelTab(k as any)}
+                      >
                         {label}
                       </button>
                     ))}
-                  </div>
+                  </nav>
 
-                  {/* Channel Tab Content */}
+                  {/* Tab content */}
                   {channelTab === 'about' && (
-                    <div className="panel channel-about">
+                    <div className="panel" style={{ marginTop: 16 }}>
                       <h2>{lang === 'ar' ? 'حول القناة' : 'About'}</h2>
-                      <p>{channel.description || (lang === 'ar' ? 'لا يوجد وصف' : 'No description')}</p>
-                      <hr />
-                      <p>📅 {t.joinedOn}: {new Date(channel.created_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</p>
-                      <p>👤 @{channel.handle}</p>
+                      <p style={{ color: '#A09BB5', margin: '12px 0' }}>
+                        {channel.description || (lang === 'ar' ? 'لا يوجد وصف' : 'No description')}
+                      </p>
+                      <hr style={{ border: 'none', borderTop: '1px solid #2E2745', margin: '12px 0' }} />
+                      <p style={{ color: '#A09BB5' }}>📅 {t.joinedOn}: {new Date(channel.created_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</p>
+                      <p style={{ color: '#A09BB5' }}>👤 @{channel.handle}</p>
                     </div>
                   )}
 
@@ -613,7 +660,7 @@ export default function App() {
                           </h3>
                         </div>
                       ) : (
-                        <div className="video-grid">
+                        <div className="videos">
                           {filteredChannelVideos.map(video => {
                             const isLiked = userLikes.has(video.id);
                             const likesCount = likeCounts[video.id] || 0;
@@ -624,11 +671,12 @@ export default function App() {
                                   <span className="play-badge">▶</span>
                                   {video.is_short && <span className="short-badge">SHORT</span>}
                                 </button>
-                                <div className="video-info">
-                                  <div className="video-copy">
-                                    <h3 onClick={() => setPlaying(video)}>{video.title}</h3>
-                                    <small>{Number(video.views_count || 0).toLocaleString()} {t.views} · {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}</small>
-                                  </div>
+                                <div className="video-title">{video.title}</div>
+                                <div className="video-meta">
+                                  {Number(video.views_count || 0).toLocaleString()} {t.views} ·{' '}
+                                  {new Date(video.published_at).toLocaleDateString(lang === 'ar' ? 'ar' : 'en')}
+                                </div>
+                                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                                   <button className={`like-btn ${isLiked ? 'liked' : ''}`} onClick={() => toggleLike(video.id)}>
                                     {isLiked ? '❤️' : '🤍'} {likesCount}
                                   </button>
@@ -652,7 +700,26 @@ export default function App() {
         </main>
       </div>
 
-      {/* Video Modal */}
+      {/* Mobile bottom nav */}
+      <nav className="mobile-nav">
+        <button className={page === 'home' ? 'selected' : ''} onClick={() => setPage('home')}>
+          <span>⌂</span>{t.home}
+        </button>
+        <button className={page === 'shorts' ? 'selected' : ''} onClick={() => setPage('shorts')}>
+          <span>ϟ</span>Shorts
+        </button>
+        <button className={page === 'explore' ? 'selected' : ''} onClick={() => setPage('explore')}>
+          <span>⌕</span>{lang === 'ar' ? 'استكشاف' : 'Explore'}
+        </button>
+        <button className={page === 'create' ? 'selected' : ''} onClick={() => setPage('create')}>
+          <span>＋</span>{t.create}
+        </button>
+        <button className={page === 'profile' ? 'selected' : ''} onClick={() => setPage('profile')}>
+          <span>♙</span>{t.profile}
+        </button>
+      </nav>
+
+      {/* Video modal */}
       {playing && (
         <div className="modal" onClick={() => setPlaying(null)}>
           <div className="player-box" onClick={e => e.stopPropagation()}>
